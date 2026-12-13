@@ -179,7 +179,7 @@ public class DeliveryService {
         }
         jdbc.sql("""
                 update notification set status = :st, provider_message_id = :pid, sent_at = coalesce(sent_at, :now),
-                    delivered_at = :del, lease_owner = null, lease_until = null, last_error = null
+                    delivered_at = :del, lease_owner = null, lease_until = null, last_error = null, worker_errors = 0
                 where id = :id
                 """).param("st", r.delivered() ? "DELIVERED" : "ACCEPTED").param("pid", r.providerMessageId())
                 .param("now", Db.ts(now)).param("del", Db.ts(r.delivered() ? (r.deliveredAt() == null ? now : r.deliveredAt()) : null))
@@ -192,7 +192,7 @@ public class DeliveryService {
         Instant now = clock.now();
         switch (kind) {
             case TIMEOUT -> jdbc.sql("""
-                    update notification set status = 'UNKNOWN', due_at = :now, last_error = :e, lease_owner = null, lease_until = null,
+                    update notification set status = 'UNKNOWN', due_at = :now, last_error = :e, lease_owner = null, lease_until = null, worker_errors = 0,
                         status_note = 'Outcome unknown (timeout); will reconcile with provider before any resend' where id = :id
                     """).param("now", Db.ts(now)).param("e", code + ": " + message).param("id", n.id()).update();
             case TRANSIENT -> {
@@ -201,7 +201,7 @@ public class DeliveryService {
                     Instant due = p.quietHours().nextAllowed(now.plus(Duration.ofMinutes(backoff.get(attemptNo - 1))));
                     jdbc.sql("""
                             update notification set status = 'RETRYABLE_FAILURE', due_at = :due, last_error = :e,
-                                lease_owner = null, lease_until = null, status_note = :note where id = :id
+                                lease_owner = null, lease_until = null, worker_errors = 0, status_note = :note where id = :id
                             """).param("due", Db.ts(due)).param("e", code + ": " + message)
                             .param("note", "Retry " + attemptNo + " of " + backoff.size() + " scheduled").param("id", n.id()).update();
                 } else {
@@ -271,7 +271,7 @@ public class DeliveryService {
     }
 
     private void release(UUID id, String note) {
-        jdbc.sql("update notification set lease_owner = null, lease_until = null, status_note = :note where id = :id")
+        jdbc.sql("update notification set lease_owner = null, lease_until = null, worker_errors = 0, status_note = :note where id = :id")
                 .param("note", note).param("id", id).update();
     }
 

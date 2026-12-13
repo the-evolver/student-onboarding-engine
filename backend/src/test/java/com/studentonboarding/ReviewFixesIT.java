@@ -89,7 +89,7 @@ class ReviewFixesIT extends IntegrationTestBase {
 
     @Test
     void deliveryErrorsBackOffAndAreGivenUpWithAnAttentionItem() throws Exception {
-        setClock(DAY + "T18:00");
+        setClock("2026-03-11T09:00");
         pay("STU-1001", "evt-1");
         // Simulate a rotated token key: the parent link can no longer be decrypted at send time.
         jdbc.sql("update onboarding_token set token_ciphertext = 'not-a-ciphertext' where student_id = :s").param("s", studentId("STU-1001")).update();
@@ -99,14 +99,27 @@ class ReviewFixesIT extends IntegrationTestBase {
         assertThat(parentLinks).isNotEmpty().allSatisfy(n -> {
             assertThat(n.get("worker_errors")).isEqualTo(1);          // tried once, not 50 times in a tight loop
             assertThat(n.get("lease_owner")).isNull();
-            assertThat(inst(n.get("due_at"))).isEqualTo(ist(DAY + "T18:01"));
+            assertThat(inst(n.get("due_at"))).isEqualTo(ist("2026-03-11T09:01"));
         });
 
-        for (String at : new String[]{"T18:01", "T18:03", "T18:07", "T18:15"}) { setClock(DAY + at); worker.runDue(); }
-        assertThat(notifications("STU-1001", "FORM_INVITE")).filteredOn(n -> parentLinks.stream().anyMatch(p -> p.get("id").equals(n.get("id"))))
+        // Backoff 1, 2, 4 ... capped at 60 min: errors 2-9 keep retrying, the 10th gives up (about 4 hours in).
+        java.time.Instant t = ist("2026-03-11T09:00");
+        int[] waits = {1, 2, 4, 8, 16, 32, 60, 60, 60};
+        for (int i = 0; i < waits.length; i++) {
+            t = t.plusSeconds(waits[i] * 60L);
+            clock.advanceTo(t);
+            worker.runDue();
+            if (i == waits.length - 2) {
+                assertThat(notifications("STU-1001", "FORM_INVITE")).filteredOn(n -> "PARENT".equals(n.get("recipient_role")))
+                        .allSatisfy(n -> assertThat(n.get("status")).isEqualTo("QUEUED"));
+            }
+        }
+        assertThat(t).isEqualTo(ist("2026-03-11T13:03"));
+        assertThat(notifications("STU-1001", "FORM_INVITE")).filteredOn(n -> "PARENT".equals(n.get("recipient_role")))
                 .allSatisfy(n -> {
                     assertThat(n.get("status")).isEqualTo("PERMANENT_FAILURE");
-                    assertThat(n.get("worker_errors")).isEqualTo(5);
+                    assertThat(n.get("worker_errors")).isEqualTo(10);
+                    assertThat((String) n.get("last_error")).startsWith("WORKER_GAVE_UP");
                 });
         assertThat(count("select count(*) from attention_item where type = 'SEND_FAILED' and resolved_at is null")).isEqualTo(parentLinks.size());
     }

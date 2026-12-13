@@ -126,8 +126,9 @@ public class OnboardingRoundHandler implements JobHandler {
         long ageHours = Duration.between(s.stageEnteredAt(), now).toHours();
         List<Map<String, Object>> problems = jdbc.sql("""
                 select channel, recipient_role, destination, last_error from notification
-                where student_id = :s and stage = :stage and status = 'PERMANENT_FAILURE' order by created_at
-                """).param("s", s.id()).param("stage", stage.name()).query((rs, n) -> {
+                where student_id = :s and stage = :stage and status = 'PERMANENT_FAILURE'
+                  and coalesce(last_error, '') not like :internal order by created_at
+                """).param("s", s.id()).param("stage", stage.name()).param("internal", Worker.WORKER_GAVE_UP + "%").query((rs, n) -> {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("recipient", rs.getString("recipient_role"));
                     m.put("channel", rs.getString("channel"));

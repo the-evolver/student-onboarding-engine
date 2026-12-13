@@ -23,10 +23,12 @@ export function StudentAppPage() {
       setMe(m);
       setQ(await studentApi.get('/api/student/questionnaire'));
       if (m.stage === 'ACTIVE') setLogs(await studentApi.get('/api/student/logs'));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { logout(); setError('Your session has ended. Please log in again.'); }
-      else setError(errorText(e));
-    }
+    } catch (e) { fail(e); }
+  };
+  /** Any call can find the session gone (expired, demo reset): send the student back to login. */
+  const fail = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 401) { logout(); setError('Your session has ended. Please log in again.'); }
+    else setError(errorText(e));
   };
   useEffect(() => { if (token) refresh(); }, [token]);
 
@@ -34,7 +36,7 @@ export function StudentAppPage() {
   const answer = async (v: string) => {
     setError(undefined); setBusy(true);
     try { setQ(await studentApi.post('/api/student/questionnaire/answers', { questionId: q.nextQuestion.id, value: v })); setValue(''); await refresh(); }
-    catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+    catch (e) { fail(e); } finally { setBusy(false); }
   };
   const answeredCount = q?.answered ? (Array.isArray(q.answered) ? q.answered.length : Object.keys(q.answered).length) : 0;
   const now = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -113,7 +115,7 @@ export function StudentAppPage() {
                           <p>{loggedToday ? 'Logged for today. Nice work!' : `Today (${logs?.today ?? ''}): not submitted yet`}</p>
                         </div>
                       </div>
-                      {!loggedToday && <button className="block" style={{ marginTop: 12, borderRadius: 12 }} onClick={async () => { try { await studentApi.post('/api/student/logs', {}); refresh(); } catch (e) { setError(errorText(e)); } }}>Submit today's log</button>}
+                      {!loggedToday && <button className="block" style={{ marginTop: 12, borderRadius: 12 }} onClick={async () => { try { await studentApi.post('/api/student/logs', {}); refresh(); } catch (e) { fail(e); } }}>Submit today's log</button>}
                     </div>
                   )}
 
