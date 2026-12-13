@@ -55,6 +55,9 @@ public class LogCheckHandler implements JobHandler {
         String date = payload.get("date").asText();
         String target = payload.get("target").asText();
         if (s.stage() != Stage.ACTIVE) { jobs.finish(j.id(), "CANCELLED", "Student not active"); return; }
+        if (p.engagement() == null || !p.engagement().enabled()) {
+            jobs.finish(j.id(), "CANCELLED", "Study-log nudges are disabled in policy v" + pv.version()); return;
+        }
         if (s.paused()) { jobs.reschedule(j.id(), j.nominalDueAt(), j.dueAt(), "Held: student paused"); return; }
         boolean logged = jdbc.sql("select count(*) from study_log where student_id = :s and log_date = cast(:d as date)")
                 .param("s", s.id()).param("d", date).query(Integer.class).single() > 0;

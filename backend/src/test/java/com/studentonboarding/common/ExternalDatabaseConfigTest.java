@@ -21,6 +21,12 @@ class ExternalDatabaseConfigTest {
     }
 
     @Test
+    void plusInPasswordIsLiteralNotASpace() {
+        var j = ExternalDatabaseConfig.parse("postgresql://u:ab+cd%2Fe@host/db");
+        assertThat(j.password()).isEqualTo("ab+cd/e");
+    }
+
+    @Test
     void rejectsMissingDatabase() {
         assertThatThrownBy(() -> ExternalDatabaseConfig.parse("postgresql://u:p@host")).isInstanceOf(IllegalStateException.class);
     }

@@ -29,8 +29,8 @@ public class ExternalDatabaseConfig {
         String user = null, pass = null;
         if (u.getRawUserInfo() != null) {
             String[] up = u.getRawUserInfo().split(":", 2);
-            user = URLDecoder.decode(up[0], StandardCharsets.UTF_8);
-            if (up.length > 1) pass = URLDecoder.decode(up[1], StandardCharsets.UTF_8);
+            user = percentDecode(up[0]);
+            if (up.length > 1) pass = percentDecode(up[1]);
         }
         String query = u.getRawQuery() == null ? "sslmode=require" : u.getRawQuery();
         // libpq-only parameters that the JDBC driver rejects or ignores noisily.
@@ -38,6 +38,11 @@ public class ExternalDatabaseConfig {
         String url = "jdbc:postgresql://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "") + u.getRawPath()
                 + (query.isEmpty() ? "" : "?" + query);
         return new Jdbc(url, user, pass);
+    }
+
+    /** URI userinfo decoding: only %XX escapes are decoded; '+' is a literal plus, not a space. */
+    private static String percentDecode(String s) {
+        return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
     }
 
     @Bean

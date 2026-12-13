@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, CalendarCheck, CircleCheck, FlaskConical, GraduationCap, LogOut, Sparkles } from 'lucide-react';
-import { errorText, studentApi } from '../api';
+import { ApiError, errorText, studentApi } from '../api';
 import { Alert, Avatar } from '../components/ui';
 
 /**
@@ -23,11 +23,14 @@ export function StudentAppPage() {
       setMe(m);
       setQ(await studentApi.get('/api/student/questionnaire'));
       if (m.stage === 'ACTIVE') setLogs(await studentApi.get('/api/student/logs'));
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) { logout(); setError('Your session has ended. Please log in again.'); }
+      else setError(errorText(e));
+    }
   };
   useEffect(() => { if (token) refresh(); }, [token]);
 
-  const logout = () => { studentApi.setToken(null); setToken(null); setMe(undefined); setQ(undefined); setLogs(undefined); };
+  const logout = () => { studentApi.setToken(null); setToken(null); setMe(undefined); setQ(undefined); setLogs(undefined); setError(undefined); };
   const answer = async (v: string) => {
     setError(undefined); setBusy(true);
     try { setQ(await studentApi.post('/api/student/questionnaire/answers', { questionId: q.nextQuestion.id, value: v })); setValue(''); await refresh(); }
@@ -63,6 +66,14 @@ export function StudentAppPage() {
                 <button type="submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
                 <p className="xs subtle" style={{ textAlign: 'center' }}>Demo logins: aarav, diya, ishaan, anya, kabir, rohan · password student123</p>
               </form>
+            )}
+
+            {token && !me && error && (
+              <div className="app-login">
+                <Alert tone="danger">{error}</Alert>
+                <button onClick={() => { setError(undefined); refresh(); }}>Try again</button>
+                <button className="ghost" onClick={logout}>Log out</button>
+              </div>
             )}
 
             {token && me && (

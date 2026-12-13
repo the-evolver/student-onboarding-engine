@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { Info, Plus, Rocket, ScanSearch, Trash2, X } from 'lucide-react';
 import { api, ApiError, errorText } from '../api';
 import { ist } from '../fmt';
-import { Alert, Badge, Empty, Loading, PageHeader, Section, StatusBadge, useLoad } from '../components/ui';
+import { Alert, Badge, Empty, ListInput, Loading, PageHeader, Section, StatusBadge, useLoad } from '../components/ui';
 
 type Q = { id: string; text: string; type: string; choices: string[]; min?: number | null; max?: number | null; order: number; when: string };
 type C = { id: string; title: string; body: string; when: string };
@@ -23,6 +23,8 @@ export function QuestionnairePage() {
     setMsg(undefined); setErrors([]);
     try { await fn(); setMsg(ok); reload(); } catch (e) { if (e instanceof ApiError && Array.isArray(e.details)) setErrors(e.details as string[]); else setMsg(errorText(e)); }
   };
+  const saved = (data.draft ?? data.published).definition;
+  const unsaved = JSON.stringify(def) !== JSON.stringify(saved);
   const runPreview = async () => setPreview(await api.post('/api/admin/question-versions/preview', { definition: def }));
 
   return (
@@ -34,7 +36,11 @@ export function QuestionnairePage() {
           <button className="ghost" onClick={runPreview}><ScanSearch size={15} />Validate & preview paths</button>
           <button className="ghost" onClick={() => act(() => api.put('/api/admin/question-versions/draft', def), 'Draft saved.')}>Save draft</button>
           {data.draft && <button className="ghost" onClick={() => act(() => api.del('/api/admin/question-versions/draft'), 'Draft discarded.')}><Trash2 size={15} />Discard draft</button>}
-          <button disabled={!data.draft} onClick={() => act(() => api.post('/api/admin/question-versions/publish'), 'Published. New sessions use the new version; existing sessions stay on theirs.')}><Rocket size={15} />Publish draft</button>
+          <button disabled={!data.draft && !unsaved} title={unsaved ? 'Saves your edits as the draft, then publishes them' : undefined}
+            onClick={() => act(async () => {
+              if (unsaved) await api.put('/api/admin/question-versions/draft', def);
+              await api.post('/api/admin/question-versions/publish');
+            }, 'Published. New sessions use the new version; existing sessions stay on theirs.')}><Rocket size={15} />{unsaved ? 'Save & publish' : 'Publish draft'}</button>
         </>} />
       {msg && <Alert tone="success" className="notice">{msg}</Alert>}
       {errors.length > 0 && <Alert tone="danger" className="error"><b>Cannot publish:</b><ul>{errors.map((e) => <li key={e}>{e}</li>)}</ul></Alert>}
@@ -56,7 +62,7 @@ export function QuestionnairePage() {
                 <td><input className="mono" value={q.id} onChange={(e) => setQ(i, { id: e.target.value })} /></td>
                 <td><input value={q.text} title={q.text} onChange={(e) => setQ(i, { text: e.target.value })} /></td>
                 <td><select value={q.type} onChange={(e) => setQ(i, { type: e.target.value })}><option>CHOICE</option><option>NUMBER</option><option>TEXT</option></select></td>
-                <td>{q.type === 'CHOICE' ? <input className="mono" value={q.choices.join(', ')} onChange={(e) => setQ(i, { choices: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
+                <td>{q.type === 'CHOICE' ? <ListInput className="mono" value={q.choices} map={(x) => x} onChange={(v) => setQ(i, { choices: v })} />
                   : q.type === 'NUMBER' ? <span className="row"><input type="number" placeholder="min" value={q.min ?? ''} onChange={(e) => setQ(i, { min: e.target.value === '' ? null : +e.target.value })} /><span className="subtle">to</span><input type="number" placeholder="max" value={q.max ?? ''} onChange={(e) => setQ(i, { max: e.target.value === '' ? null : +e.target.value })} /></span>
                   : <span className="subtle small">Free text</span>}</td>
                 <td><input className="mono" value={q.when} placeholder="always" onChange={(e) => setQ(i, { when: e.target.value })} /></td>

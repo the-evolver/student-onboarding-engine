@@ -84,6 +84,10 @@ public class SchedulerService {
                 }
                 Instant nominal = j.anchorAt().plus(p.reminderInterval());
                 jobs.reschedule(j.id(), nominal, q.nextAllowed(nominal), note);
+            } else if (JobRow.ESCALATION.equals(j.kind()) && j.round() < p.maxReminderRounds()) {
+                // Max raised while an escalation was pending: reminders continue instead of escalating.
+                jobs.finish(j.id(), "CANCELLED", "Max reminder rounds raised to " + p.maxReminderRounds() + "; reminders continue");
+                scheduling.reopenRound(j.studentId(), Stage.valueOf(j.stage()), j.round() + 1, j.anchorAt(), note);
             } else if (JobRow.ESCALATION.equals(j.kind()) && !j.payload().contains("immediate")) {
                 Instant nominal = j.anchorAt().plus(p.reminderInterval());
                 jobs.reschedule(j.id(), nominal, q.nextAllowed(nominal), note);
@@ -108,7 +112,10 @@ public class SchedulerService {
         if (last >= policy.current().policy().maxReminderRounds()) {
             throw ApiException.conflict("MAX_REACHED", "Already sent " + last + " reminder rounds; increase the maximum in Configuration first");
         }
-        scheduling.reopenRound(s.id(), s.stage(), last + 1, clock.now());
+        JobRow next = scheduling.reopenRound(s.id(), s.stage(), last + 1, clock.now(), "Reopened by admin");
+        if (!"PENDING".equals(next.status())) {
+            throw ApiException.conflict("ROUND_NOT_REOPENED", "Reminder round " + (last + 1) + " is " + next.status() + " and could not be reopened");
+        }
         return last + 1;
     }
 }

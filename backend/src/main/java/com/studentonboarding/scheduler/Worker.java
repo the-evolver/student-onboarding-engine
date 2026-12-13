@@ -25,6 +25,7 @@ import java.util.UUID;
 public class Worker {
     private static final Logger log = LoggerFactory.getLogger(Worker.class);
     private static final int MAX_JOB_ATTEMPTS = 5;
+    private static final int MAX_WORKER_ERRORS = 5;
 
     public record RunSummary(int jobs, int notifications, int receipts, int leasesRecovered, int periodic) {
         public RunSummary plus(RunSummary o) {
@@ -119,8 +120,7 @@ public class Worker {
                 delivery.deliver(id, owner);
             } catch (Exception e) {
                 log.warn("Delivery of {} failed: {}", id, e.toString());
-                jdbc.sql("update notification set lease_owner = null, lease_until = null, last_error = :e where id = :id and lease_owner = :o")
-                        .param("e", "Worker error: " + e.getClass().getSimpleName()).param("id", id).param("o", owner).update();
+                onDeliveryError(id, owner, e);
             }
         }
         List<UUID> accepted = jdbc.sql("select id from notification where status = 'ACCEPTED' order by sent_at limit :n")
@@ -130,6 +130,33 @@ public class Worker {
             try { if (delivery.pollReceipt(id)) receipts++; } catch (Exception e) { log.warn("Receipt poll {} failed: {}", id, e.toString()); }
         }
         return new RunSummary(jobIds.size(), notifIds.size(), receipts, 0, 0);
+    }
+
+    /**
+     * An unexpected error escaped delivery. A row already marked SENDING may have reached the provider, so it
+     * becomes UNKNOWN and goes through provider reconciliation before any resend. Every row backs off
+     * (1, 2, 4, 8 min) instead of being reclaimed straight away, and after MAX_WORKER_ERRORS it is given up
+     * and raised for a human.
+     */
+    private void onDeliveryError(UUID id, String owner, Exception e) {
+        String error = "Worker error: " + e.getClass().getSimpleName() + ": " + e.getMessage();
+        List<Map<String, Object>> rows = jdbc.sql("""
+                update notification set worker_errors = worker_errors + 1, last_error = :e,
+                    status = case when status = 'SENDING' then 'UNKNOWN' else status end,
+                    due_at = cast(:now as timestamptz) + interval '1 minute' * power(2, least(worker_errors, 6)),
+                    lease_owner = null, lease_until = null
+                where id = :id and lease_owner = :o
+                returning worker_errors, status, student_id, channel, destination, purpose
+                """).param("e", error).param("now", Db.ts(clock.now())).param("id", id).param("o", owner)
+                .query().listOfRows();
+        if (rows.isEmpty() || ((Number) rows.get(0).get("worker_errors")).intValue() < MAX_WORKER_ERRORS) return;
+        Map<String, Object> r = rows.get(0);
+        boolean maybeSent = "UNKNOWN".equals(r.get("status"));
+        jdbc.sql("update notification set status = 'PERMANENT_FAILURE', status_note = :note where id = :id")
+                .param("note", "Given up after " + MAX_WORKER_ERRORS + " worker errors").param("id", id).update();
+        attention.open((UUID) r.get("student_id"), maybeSent ? AttentionService.DELIVERY_UNKNOWN : AttentionService.SEND_FAILED,
+                id.toString(), Map.of("channel", r.get("channel"), "destination", r.get("destination"),
+                        "purpose", r.get("purpose"), "error", error));
     }
 
     private List<UUID> claimNotifications(String owner, Instant leaseUntil) {

@@ -3,7 +3,7 @@
 Spring Boot 3.5 (Java 21+) · PostgreSQL (embedded real PG 17 locally, no Docker needed) · React admin UI.
 
 **Run:** `cd frontend && npm install && npm run build`, then `cd ../backend && ./mvnw spring-boot:run` → http://localhost:8080
-**Test:** `cd backend && ./mvnw test` (52 tests incl. acceptance A01–A27, run in a non-IST JVM timezone).
+**Test:** `cd backend && ./mvnw test` (57 tests incl. acceptance A01–A27, run in a non-IST JVM timezone).
 **Demo creds (synthetic):** admin `admin`/`admin123`; student app `/app`: `aarav`, `diya`, `ishaan`, `anya`, `kabir`, `rohan` / `student123`.
 **Deploy (free):** create a Neon Postgres, then Render → *New → Blueprint* → this repo, and paste Neon's URL as `DATABASE_URL` (`render.yaml` + `Dockerfile`; Render generates the secrets).
 

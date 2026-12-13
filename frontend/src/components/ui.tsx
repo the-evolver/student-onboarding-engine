@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { InputHTMLAttributes, ReactNode, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, CircleAlert, CircleCheck, Info, Inbox, X } from 'lucide-react';
 import { DATA_CHANGED, errorText } from '../api';
@@ -219,4 +219,21 @@ export function ActionDialog(props: {
       <ErrorBox error={error} />
     </Modal>
   );
+}
+
+const splitList = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+
+/**
+ * Comma-separated list input. Keeps the raw text while typing (so "1, 5," can be extended) and only
+ * re-syncs from `value` when it changes from outside, e.g. Discard or a reload.
+ */
+export function ListInput<T extends string | number>({ value, onChange, map, ...rest }: {
+  value: T[]; onChange: (v: T[]) => void; map: (s: string) => T;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [raw, setRaw] = useState(value.join(', '));
+  const key = JSON.stringify(value);
+  useEffect(() => { if (JSON.stringify(splitList(raw).map(map)) !== key) setRaw(value.join(', ')); }, [key]);
+  return <input {...rest} value={raw}
+    onChange={(e) => { setRaw(e.target.value); onChange(splitList(e.target.value).map(map)); }}
+    onBlur={() => setRaw(value.join(', '))} />;
 }

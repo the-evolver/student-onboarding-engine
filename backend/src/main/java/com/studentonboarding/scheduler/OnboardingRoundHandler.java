@@ -74,6 +74,13 @@ public class OnboardingRoundHandler implements JobHandler {
             return;
         }
 
+        if (JobRow.ESCALATION.equals(j.kind()) && j.round() < p.maxReminderRounds()) {
+            // Max raised since this escalation was planned: send the extra reminder rounds first.
+            jobs.finish(j.id(), "CANCELLED", "Max reminder rounds is now " + p.maxReminderRounds() + "; reminders continue");
+            scheduling.reopenRound(s.id(), stage, j.round() + 1, j.anchorAt(), "Max reminder rounds raised");
+            return;
+        }
+
         Instant nominal = j.nominalDueAt();
         boolean isReminder = JobRow.ROUND.equals(j.kind()) && j.round() > 0;
         if (isReminder) {

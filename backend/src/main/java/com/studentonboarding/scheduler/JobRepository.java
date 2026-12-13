@@ -73,14 +73,20 @@ public class JobRepository {
                 .param("now", Db.ts(clock.now())).param("id", id).update();
     }
 
-    /** Re-open a CANCELLED job with the same logical key (admin explicitly reopened reminders). */
-    public int revive(String logicalKey, Instant anchor, Instant nominal, Instant due, int policyVersion, String outcome) {
+    /**
+     * Re-open a CANCELLED or FAILED job with the same logical key (admin reopened reminders, or the policy
+     * changed back). A FAILED job starts over with a fresh attempt budget.
+     */
+    public int revive(String logicalKey, Instant anchor, Instant nominal, Instant due, int policyVersion, String payloadJson,
+                      String outcome) {
         return jdbc.sql("""
                 update scheduled_job set status = 'PENDING', anchor_at = :anchor, nominal_due_at = :nominal, due_at = :due,
-                    policy_version = :pv, outcome = :o, lease_owner = null, lease_until = null, updated_at = :now
-                where logical_key = :k and status = 'CANCELLED'
+                    policy_version = :pv, payload = cast(:payload as jsonb), outcome = :o, attempts = 0, last_error = null,
+                    lease_owner = null, lease_until = null, updated_at = :now
+                where logical_key = :k and status in ('CANCELLED','FAILED')
                 """).param("anchor", Db.ts(anchor)).param("nominal", Db.ts(nominal)).param("due", Db.ts(due))
-                .param("pv", policyVersion).param("o", outcome).param("now", Db.ts(clock.now())).param("k", logicalKey).update();
+                .param("pv", policyVersion).param("payload", payloadJson == null ? "{}" : payloadJson).param("o", outcome)
+                .param("now", Db.ts(clock.now())).param("k", logicalKey).update();
     }
 
     public int cancelForStage(UUID studentId, String stage, String reason) {

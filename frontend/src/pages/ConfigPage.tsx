@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Save } from 'lucide-react';
 import { api, ApiError, notifyChanged } from '../api';
-import { Alert, Avatar, Badge, Empty, ErrorBox, Loading, PageHeader, Section, useLoad } from '../components/ui';
+import { Alert, Avatar, Badge, Empty, ErrorBox, ListInput, Loading, PageHeader, Section, useLoad } from '../components/ui';
 
 function Field({ label, help, children, span }: { label: string; help?: string; children: React.ReactNode; span?: boolean }) {
   return (
@@ -24,7 +24,6 @@ export function ConfigPage() {
   useEffect(() => { if (data) setP(structuredClone(data.policy)); }, [data]);
   if (!p) return <Loading />;
   const set = (k: string, v: unknown) => setP({ ...p, [k]: v });
-  const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
   const dirty = JSON.stringify(p) !== JSON.stringify(data.policy);
 
   const save = async () => {
@@ -61,14 +60,14 @@ export function ConfigPage() {
             <Field label="Max reminder rounds" help="After the last round, the CRO is escalated."><input type="number" value={p.maxReminderRounds} onChange={(e) => set('maxReminderRounds', +e.target.value)} /></Field>
             <Field label="Parent link validity (days)"><input type="number" value={p.tokenValidityDays} onChange={(e) => set('tokenValidityDays', +e.target.value)} /></Field>
             <Field label="Stuck after (hours in a waiting stage)"><input type="number" value={p.stuckThresholdHours} onChange={(e) => set('stuckThresholdHours', +e.target.value)} /></Field>
-            <Field label="Retry backoff (minutes)" help="Comma separated, e.g. 1, 5, 15"><input value={p.retryBackoffMinutes.join(', ')} onChange={(e) => set('retryBackoffMinutes', list(e.target.value).map(Number))} /></Field>
+            <Field label="Retry backoff (minutes)" help="Comma separated, e.g. 1, 5, 15"><ListInput value={p.retryBackoffMinutes} map={Number} onChange={(v) => set('retryBackoffMinutes', v)} /></Field>
           </div>
         </Section>
         <Section title="Channels, app & engagement" description="The first available channel is used. Later channels are fallbacks.">
           <div className="form-grid">
             {['PARENT', 'STUDENT', 'CRO'].map((r) => (
               <Field key={r} span label={`${r === 'CRO' ? 'CRO' : r.charAt(0) + r.slice(1).toLowerCase()} channel order`}>
-                <input value={p.channelOrder[r].join(', ')} onChange={(e) => set('channelOrder', { ...p.channelOrder, [r]: list(e.target.value).map((x) => x.toUpperCase()) })} />
+                <ListInput value={p.channelOrder[r]} map={(x) => x.toUpperCase()} onChange={(v) => set('channelOrder', { ...p.channelOrder, [r]: v })} />
               </Field>
             ))}
             <Field span label="APK download URL"><input value={p.apkUrl} onChange={(e) => set('apkUrl', e.target.value)} /></Field>
