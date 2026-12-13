@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: onboarding-engine
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  web:
+    resources:
+      # Built frontend (cd frontend && npm run build) is served from here.
+      static-locations: classpath:/static/,file:../frontend/dist/
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-stacktrace: never
+    include-message: never
+  servlet:
+    session:
+      cookie:
+        same-site: lax
+        http-only: true
+
+app:
+  # In-process PostgreSQL (real PG binaries). Set APP_EMBEDDED_DB=false and SPRING_DATASOURCE_* to use compose.yaml.
+  embedded-db:
+    enabled: ${APP_EMBEDDED_DB:true}
+    data-dir: ${APP_EMBEDDED_DB_DIR:./.data/pg}
+    port: ${APP_EMBEDDED_DB_PORT:54329}
+    clean: false
+  # Demo mode = DB-backed simulated clock + demo endpoints. Production must set APP_DEMO_ENABLED=false.
+  demo:
+    enabled: ${APP_DEMO_ENABLED:true}
+  worker:
+    enabled: ${APP_WORKER_ENABLED:true}
+    poll-ms: 2000
+    batch-size: 50
+    lease-seconds: 60
+  # Render sets RENDER_EXTERNAL_URL automatically (https://<service>.onrender.com).
+  public-base-url: ${APP_PUBLIC_BASE_URL:${RENDER_EXTERNAL_URL:http://localhost:8080}}
+  # DEMO-ONLY secrets. Override via environment in any non-demo deployment.
+  webhook-secret: ${APP_WEBHOOK_SECRET:demo-webhook-secret-change-me}
+  token-key-base64: ${APP_TOKEN_KEY:Ki0766Ke7cmimK5t9JU7XGa28/BCtcDf3hV1QOFlyFs=}
+  admin:
+    username: ${APP_ADMIN_USER:admin}
+    password: ${APP_ADMIN_PASSWORD:admin123}
+
+logging:
+  level:
+    root: INFO
+    io.zonky: WARN

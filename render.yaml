@@ -1,0 +1,19 @@
+# Render Blueprint: free Docker web service. The database is external (e.g. Neon free tier):
+# paste its postgresql://… connection string as DATABASE_URL when Render asks.
+services:
+  - type: web
+    runtime: docker
+    name: student-onboarding-engine
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/auth/me
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false            # prompted in the Render dashboard
+      - key: APP_DEMO_ENABLED
+        value: "true"          # public showcase: simulated clock + demo tools, synthetic data, mock providers
+      - key: APP_WEBHOOK_SECRET
+        generateValue: true
+      - key: APP_TOKEN_KEY
+        generateValue: true    # base64-encoded 256-bit value = the 32-byte AES key the app requires

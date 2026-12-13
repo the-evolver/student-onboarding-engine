@@ -1,0 +1,11 @@
+backend/target/
+backend/.data/
+frontend/node_modules/
+frontend/dist/
+.env
+*.log
+.DS_Store
+frontend/*.tsbuildinfo
+PROGRESS.md
+*.webm
+walkthrough-video/

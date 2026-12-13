@@ -1,0 +1,11 @@
+app:
+  embedded-db:
+    data-dir: target/test-pg/${random.uuid}
+    clean: true
+    port: 0
+  worker:
+    enabled: false   # tests drive the worker deterministically via runDue()
+  public-base-url: http://test.local
+logging:
+  level:
+    root: WARN

@@ -1,0 +1,12 @@
+# Optional local PostgreSQL instead of the embedded one (use with the .env.example settings; verified working, see README "Non-demo mode").
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: onboarding
+      POSTGRES_USER: onboarding
+      POSTGRES_PASSWORD: change-me
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+volumes:
+  pgdata:
